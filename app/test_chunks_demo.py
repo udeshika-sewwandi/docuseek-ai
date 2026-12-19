@@ -18,3 +18,4 @@ for chunk in chunks:
     print("Source:", chunk["metadata"]["source"])
     print("Characters:", chunk["metadata"]["char_count"])
     print("Content:", chunk["content"])
+

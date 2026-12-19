@@ -145,3 +145,157 @@ def chunk_text(
         start = end - overlap_count
 
     return chunks
+
+def chunk_document(
+    pages,
+    chunk_size=200,
+    chunk_overlap=80
+):
+
+    full_text, page_ranges = combine_pages(pages)
+
+    # Split into sentence-like units.
+    # Keep sentence-ending punctuation.
+    matches = list(
+        re.finditer(
+            r".+?(?:[.!?]+(?=\s|$)|$)",
+            full_text,
+            re.DOTALL
+        )
+    )
+
+    units = []
+
+    for match in matches:
+
+        sentence = match.group().strip()
+
+        if sentence:
+
+            # Find the actual text position.
+            start = match.start()
+            end = match.end()
+
+            units.append({
+                "text": sentence,
+                "start": start,
+                "end": end
+            })
+
+    chunks = []
+    current_units = []
+    current_length = 0
+
+    for unit in units:
+
+        additional_length = (
+            len(unit["text"]) + 1
+            if current_units
+            else len(unit["text"])
+        )
+
+        if (
+            current_units
+            and current_length + additional_length > chunk_size
+        ):
+
+            chunks.append(current_units)
+
+            # Retain previous sentences for overlap.
+            overlap_units = []
+            overlap_length = 0
+
+            for previous in reversed(current_units):
+
+                additional = (
+                    len(previous["text"])
+                    + (1 if overlap_units else 0)
+                )
+
+                if overlap_length + additional > chunk_overlap:
+                    break
+
+                overlap_units.insert(0, previous)
+                overlap_length += additional
+
+            current_units = overlap_units
+            current_length = overlap_length
+
+        current_units.append(unit)
+
+        current_length += (
+            len(unit["text"])
+            + (1 if len(current_units) > 1 else 0)
+        )
+
+    if current_units:
+        chunks.append(current_units)
+
+    results = []
+
+    for index, chunk_units in enumerate(chunks):
+
+        chunk_text_value = " ".join(
+            unit["text"] for unit in chunk_units
+        )
+
+        start = min(unit["start"] for unit in chunk_units)
+        end = max(unit["end"] for unit in chunk_units)
+
+        source_pages = get_chunk_pages(
+            start,
+            end,
+            page_ranges
+        )
+
+        results.append({
+            "chunk_index": index,
+            "text": chunk_text_value,
+            "page_numbers": source_pages,
+            "start": start,
+            "end": end
+        })
+
+    return results
+
+def combine_pages(pages):
+
+    full_text = ""
+    page_ranges = []
+
+    for page in pages:
+
+        start = len(full_text)
+
+        full_text += page["text"] + "\n\n"
+
+        end = len(full_text)
+
+        page_ranges.append({
+            "page_number": page["page_number"],
+            "start": start,
+            "end": end
+        })
+
+    return full_text, page_ranges
+
+def get_chunk_pages(
+    chunk_start,
+    chunk_end,
+    page_ranges
+):
+
+    page_numbers = []
+
+    for page in page_ranges:
+
+        if (
+            chunk_start < page["end"]
+            and chunk_end > page["start"]
+        ):
+
+            page_numbers.append(
+                page["page_number"]
+            )
+
+    return page_numbers
